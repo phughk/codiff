@@ -559,8 +559,23 @@ test('reads base...head and base..head positionals as a range source', async () 
     type: 'range',
   });
 
-  // A range whose ends don't resolve is not treated as a source.
-  expect(
-    readCommandLine(['codiff', 'nope...nada', directory.path]).launchOptions.source,
-  ).toBeUndefined();
+  // A range whose ends don't resolve falls back to a branch source, which reports the bad range.
+  expect(readCommandLine(['codiff', 'nope...nada', directory.path]).launchOptions.source).toEqual({
+    ref: 'nope...nada',
+    type: 'branch-working-tree',
+  });
+
+  // An omitted end defaults to HEAD, like Git.
+  expect(readCommandLine(['codiff', '..base', directory.path]).launchOptions.source).toEqual({
+    base: 'HEAD',
+    head: 'base',
+    symmetric: false,
+    type: 'range',
+  });
+  expect(readCommandLine(['codiff', 'base...', directory.path]).launchOptions.source).toEqual({
+    base: 'base',
+    head: 'HEAD',
+    symmetric: true,
+    type: 'range',
+  });
 });

@@ -220,16 +220,17 @@ const isExplicitPathArgument = (arg) =>
   arg.startsWith('/') || arg.startsWith('./') || arg.startsWith('../');
 
 // `base...head` (symmetric / merge-base) or `base..head` (direct) range syntax.
-const rangeArgumentPattern = /^([^.][^\s]*?)(\.\.\.?)([^.][^\s]*)$/;
+// Either end may be omitted and defaults to HEAD, like Git (`..main`, `main...`).
+const rangeArgumentPattern = /^([^.][^\s]*?)?(\.\.\.?)([^.][^\s]*)?$/;
 const parseRangeArgument = (arg) => {
   if (isExplicitPathArgument(arg)) {
     return null;
   }
   const match = arg.match(rangeArgumentPattern);
-  if (!match) {
+  if (!match || (!match[1] && !match[3])) {
     return null;
   }
-  return { base: match[1], head: match[3], symmetric: match[2] === '...' };
+  return { base: match[1] || 'HEAD', head: match[3] || 'HEAD', symmetric: match[2] === '...' };
 };
 
 const gitSucceeds = (repositoryPath, args) => {
@@ -361,6 +362,7 @@ export const parseArguments = (args) => {
   let requestedPath = null;
   let sourceCandidate = null;
   let rangeCandidate = null;
+  let rangeArgument = null;
   const walkthroughContextPath =
     typeof values['walkthrough-context'] === 'string' ? values['walkthrough-context'] : null;
   const walkthroughFilePath =
@@ -413,6 +415,7 @@ export const parseArguments = (args) => {
     if (!rangeCandidate && !commitRef && !branchRef && !sourceCandidate) {
       const range = parseRangeArgument(arg);
       if (range) {
+        rangeArgument = arg;
         rangeCandidate = range;
         continue;
       }
@@ -435,6 +438,12 @@ export const parseArguments = (args) => {
       isCommitRef(repositoryPath, rangeCandidate.head)
         ? rangeCandidate
         : null;
+  }
+  // A range-shaped argument that doesn't resolve can never be a branch (Git ref names cannot
+  // contain `..`), but routing it through the branch fallback surfaces a clear range error
+  // instead of silently opening the working tree.
+  if (!range && rangeArgument) {
+    sourceCandidate ??= rangeArgument;
   }
   if (!range && !commitRef && !branchRef && sourceCandidate) {
     const source = resolveSourceCandidate(repositoryPath, sourceCandidate);

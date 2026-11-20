@@ -30,14 +30,18 @@ const isExplicitPathArgument = (arg) =>
   arg.startsWith('/') || arg.startsWith('./') || arg.startsWith('../');
 
 // `base...head` (symmetric / merge-base) or `base..head` (direct) range syntax.
-const rangeArgumentPattern = /^([^.][^\s]*?)(\.\.\.?)([^.][^\s]*)$/;
+// Either end may be omitted and defaults to HEAD, like Git (`..main`, `main...`).
+const rangeArgumentPattern = /^([^.][^\s]*?)?(\.\.\.?)([^.][^\s]*)?$/;
 /** @param {string} arg @returns {{ base: string; head: string; symmetric: boolean } | null} */
 const parseRangeArgument = (arg) => {
   if (isExplicitPathArgument(arg)) {
     return null;
   }
   const match = arg.match(rangeArgumentPattern);
-  return match ? { base: match[1], head: match[3], symmetric: match[2] === '...' } : null;
+  if (!match || (!match[1] && !match[3])) {
+    return null;
+  }
+  return { base: match[1] || 'HEAD', head: match[3] || 'HEAD', symmetric: match[2] === '...' };
 };
 
 /** @param {string} repositoryPath @param {ReadonlyArray<string>} args */
@@ -166,6 +170,8 @@ const parseCommandLineArguments = (commandLine = process.argv) => {
   let repositoryPath = null;
   let sourceCandidate = null;
   let rangeCandidate = null;
+  /** @type {string | null} */
+  let rangeArgument = null;
   const requestedPlanFilePath =
     (typeof values['plan-file'] === 'string' ? values['plan-file'] : '') ||
     (useEnvironment ? process.env.CODIFF_PLAN_FILE || '' : '');
@@ -185,6 +191,7 @@ const parseCommandLineArguments = (commandLine = process.argv) => {
     if (!rangeCandidate && !commitRef && !branchRef && !sourceCandidate) {
       const parsedRange = parseRangeArgument(arg);
       if (parsedRange) {
+        rangeArgument = arg;
         rangeCandidate = parsedRange;
         continue;
       }
@@ -223,6 +230,12 @@ const parseCommandLineArguments = (commandLine = process.argv) => {
       isCommitRef(rangeRepo, rangeCandidate.base) && isCommitRef(rangeRepo, rangeCandidate.head)
         ? rangeCandidate
         : null;
+  }
+  // A range-shaped argument that doesn't resolve can never be a branch (Git ref names cannot
+  // contain `..`), but routing it through the branch fallback surfaces a clear range error
+  // instead of silently opening the working tree.
+  if (!range && rangeArgument) {
+    sourceCandidate ??= rangeArgument;
   }
 
   if (!range && !commitRef && !branchRef && sourceCandidate) {

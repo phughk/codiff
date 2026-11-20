@@ -376,9 +376,10 @@ is_git_commit_ref() {
 }
 
 # `base...head` (merge-base) or `base..head` (direct), matching bin/arguments.js.
+# Either end may be omitted and defaults to HEAD, like Git (`..main`, `main...`).
 # Both ends must resolve to commits so a stray dotted argument isn't misread.
 is_git_range_ref() {
-  printf '%s' "$2" | grep -Eq '^[^.][^[:space:]]*\.\.\.?[^.][^[:space:]]*$' || return 1
+  printf '%s' "$2" | grep -Eq '^([^.][^[:space:]]*)?\.\.\.?([^.][^[:space:]]*)?$' || return 1
   range_base="${2%%..*}"
   range_head="${2#*..}"
   case "$range_head" in
@@ -386,10 +387,11 @@ is_git_range_ref() {
   esac
   # Strip only the first separator so extra dots cannot hide invalid endpoints.
   case "$range_head" in
-    ''|.*) return 1 ;;
+    .*) return 1 ;;
   esac
-  is_git_commit_ref "$1" "$range_base" &&
-    is_git_commit_ref "$1" "$range_head"
+  [ -n "$range_base" ] || [ -n "$range_head" ] || return 1
+  is_git_commit_ref "$1" "${range_base:-HEAD}" &&
+    is_git_commit_ref "$1" "${range_head:-HEAD}"
 }
 
 is_git_repository() {

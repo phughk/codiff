@@ -199,6 +199,28 @@ const getBranchSuggestionThreshold = (ref) =>
   ref.length <= 4 ? 1 : ref.length <= 8 ? 2 : Math.floor(ref.length / 3);
 
 /** @param {string} repoRoot @param {string} ref @returns {Promise<string | null>} */
+/** @param {string} repoRoot @param {string} ref */
+const describeUnresolvedRange = async (repoRoot, ref) => {
+  const [, base = '', head = ''] = ref.match(/^(.*?)\.\.\.?(.*)$/) ?? [];
+  const unresolved = [];
+  for (const end of new Set([base, head])) {
+    if (
+      end &&
+      !(await resolveRangeEndpoint(repoRoot, end).then(
+        () => true,
+        () => false,
+      ))
+    ) {
+      unresolved.push(`"${end}"`);
+    }
+  }
+  return unresolved.length
+    ? `Range "${ref}" is invalid: ${unresolved.join(' and ')} ${
+        unresolved.length === 1 ? 'is not a commit' : 'are not commits'
+      } in this repository.`
+    : `Range "${ref}" is not a valid revision range.`;
+};
+
 const getBranchSuggestion = async (repoRoot, ref) => {
   const raw = await git(repoRoot, [
     'for-each-ref',
@@ -248,6 +270,10 @@ const resolveBranchComparison = async (repoRoot, source) => {
   try {
     branchRef = await resolveRangeEndpoint(repoRoot, source.ref);
   } catch {
+    // Git ref names cannot contain `..`, so this was meant as a range whose ends didn't resolve.
+    if (source.ref.includes('..')) {
+      throw new Error(await describeUnresolvedRange(repoRoot, source.ref));
+    }
     const suggestion = await getBranchSuggestion(repoRoot, source.ref);
     throw new Error(
       `Branch "${source.ref}" does not exist in this repository.${

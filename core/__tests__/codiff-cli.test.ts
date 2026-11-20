@@ -642,25 +642,31 @@ test('packaged terminal helper forwards branch names to Electron as branches', a
   ]);
 });
 
-test.each(['base...feature', 'base..feature', 'base...feature.v1', 'base..feature.v1'])(
-  'packaged terminal helper forwards the %s range to Electron unclassified',
-  async (range) => {
-    await using logger = await createFakeOpenLogger();
+test.each([
+  'base...feature',
+  'base..feature',
+  'base...feature.v1',
+  'base..feature.v1',
+  '..base',
+  'base..',
+  '...base',
+  'base...',
+])('packaged terminal helper forwards the %s range to Electron unclassified', async (range) => {
+  await using logger = await createFakeOpenLogger();
 
-    await execFileAsync(resolve('bin/codiff-app'), [range], {
-      cwd: refRepositoryPath,
-      env: logger.env,
-    });
+  await execFileAsync(resolve('bin/codiff-app'), [range], {
+    cwd: refRepositoryPath,
+    env: logger.env,
+  });
 
-    expect(await logger.readArgs()).toEqual([
-      '-n',
-      resolve('bin/../../../..'),
-      '--args',
-      range,
-      refRepositoryPath,
-    ]);
-  },
-);
+  expect(await logger.readArgs()).toEqual([
+    '-n',
+    resolve('bin/../../../..'),
+    '--args',
+    range,
+    refRepositoryPath,
+  ]);
+});
 
 test.each([
   'base...missing',
@@ -1705,6 +1711,34 @@ test('parseArguments reads base...target and base..target as a range', async () 
       range: { base: 'base', head: 'target', symmetric: false },
     });
     // Unresolved refs fall back instead of being silently read as a range.
+    expect(parseArguments(['nope...nada'])).toMatchObject({ branchRef: 'nope...nada' });
     expect(parseArguments(['nope...nada']).range).toBeUndefined();
+  });
+});
+
+test('parseArguments defaults an omitted range end to HEAD', async () => {
+  await withCwd(refRepositoryPath, () => {
+    expect(parseArguments(['..base']).range).toEqual({
+      base: 'HEAD',
+      head: 'base',
+      symmetric: false,
+    });
+    expect(parseArguments(['base..']).range).toEqual({
+      base: 'base',
+      head: 'HEAD',
+      symmetric: false,
+    });
+    expect(parseArguments(['base...']).range).toEqual({
+      base: 'base',
+      head: 'HEAD',
+      symmetric: true,
+    });
+    expect(parseArguments(['...base']).range).toEqual({
+      base: 'HEAD',
+      head: 'base',
+      symmetric: true,
+    });
+    expect(parseArguments(['..']).range).toBeUndefined();
+    expect(parseArguments(['...']).range).toBeUndefined();
   });
 });

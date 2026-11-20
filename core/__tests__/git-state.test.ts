@@ -1525,6 +1525,20 @@ test('readRepositoryState reports missing branch refs clearly', async () => {
   });
 });
 
+test('readRepositoryState reports unresolved range ends instead of a missing branch', async () => {
+  await withRepo(async (repo) => {
+    await writeRepoFile(repo, 'file.txt', 'base\n');
+    await commitAll(repo, 'initial commit');
+
+    await expect(readRepositoryState(repo, { ref: '..deadbeef', type: 'branch' })).rejects.toThrow(
+      'Range "..deadbeef" is invalid: "deadbeef" is not a commit in this repository.',
+    );
+    await expect(readRepositoryState(repo, { ref: 'nope...nada', type: 'branch' })).rejects.toThrow(
+      'Range "nope...nada" is invalid: "nope" and "nada" are not commits in this repository.',
+    );
+  });
+});
+
 test('readRepositoryState suggests nearby branch refs', async () => {
   await withRepo(async (repo) => {
     await writeRepoFile(repo, 'file.txt', 'base\n');
