@@ -2324,7 +2324,8 @@ function StatefulReviewCommentHarness({
 }
 
 test('pointer-driven comment blurs preserve each newly focused editor across repeated moves', async () => {
-  vi.useFakeTimers();
+  // Keep jsdom's animation-frame scheduler alive across this timeout-only test.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   using _timers = {
     [Symbol.dispose]() {
       vi.useRealTimers();
@@ -2914,7 +2915,7 @@ test('modifier-clicking an identifier finds and opens its definition without com
       onOpenDefinition={onOpenDefinition}
     />,
   );
-  await using _platform = {
+  using _platform = {
     [Symbol.dispose]() {
       platform.mockRestore();
     },
@@ -2977,7 +2978,7 @@ test('macOS Control-click keeps the context-menu gesture instead of finding a de
   await using _view = await renderReact(
     <ReviewCodeViewHarness files={[file]} onFindDefinitions={onFindDefinitions} />,
   );
-  await using _platform = {
+  using _platform = {
     [Symbol.dispose]() {
       platform.mockRestore();
     },
@@ -3044,7 +3045,7 @@ test('definition results inside the rendered diff jump in Codiff instead of open
       onOpenDefinition={onOpenDefinition}
     />,
   );
-  await using _platform = {
+  using _platform = {
     [Symbol.dispose]() {
       platform.mockRestore();
     },
@@ -3125,7 +3126,7 @@ test('historical definitions outside the diff do not open the current checkout',
       source={{ ref: 'abcdef0', type: 'commit' }}
     />,
   );
-  await using _platform = {
+  using _platform = {
     [Symbol.dispose]() {
       platform.mockRestore();
     },
@@ -3185,7 +3186,7 @@ test('definition search rejection becomes an unavailable result', async () => {
       onOpenDefinition={() => {}}
     />,
   );
-  await using _platform = {
+  using _platform = {
     [Symbol.dispose]() {
       platform.mockRestore();
     },
@@ -3244,7 +3245,7 @@ test('definition result is invalidated when the review source changes', async ()
       onOpenDefinition={() => {}}
     />,
   );
-  await using _platform = {
+  using _platform = {
     [Symbol.dispose]() {
       platform.mockRestore();
     },
@@ -3301,7 +3302,7 @@ test('modifier navigation follows file hosts reused by CodeView virtualization',
   await using _view = await renderReact(
     <ReviewCodeViewHarness files={[file]} onFindDefinitions={onFindDefinitions} />,
   );
-  await using _platform = {
+  using _platform = {
     [Symbol.dispose]() {
       platform.mockRestore();
     },
@@ -3319,7 +3320,7 @@ test('modifier navigation follows file hosts reused by CodeView virtualization',
   const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
   document.body.append(host);
 
-  await using _host = {
+  using _host = {
     [Symbol.dispose]() {
       host.remove();
     },
@@ -3674,4 +3675,56 @@ test('viewed state and collapse synchronize when switching between tree and walk
     'false',
   ]);
   expect(collapsedCount()).toBe(0);
+});
+
+// Comparison sections are identified by the head they were read at.
+const createComparisonFiles = (headRef: string) =>
+  ['src/first.ts', 'src/second.ts'].map((path) => {
+    const file = createChangedFile(path, { kind: 'commit' });
+    return { ...file, sections: [{ ...file.sections[0], id: `${path}:${headRef}` }] };
+  });
+
+const createBranchSource = (headRef: string) =>
+  ({ baseRef: 'base', headRef, ref: 'main', type: 'branch-diff' }) satisfies ReviewSource;
+
+test('a refreshed comparison with a new head keeps the file being read in place', async () => {
+  await using view = await renderReact(
+    <ReviewCodeViewHarness
+      files={createComparisonFiles('head1')}
+      scrollTarget={{ path: 'src/second.ts', request: 1 }}
+      selectedPath="src/second.ts"
+      source={createBranchSource('head1')}
+    />,
+  );
+  await waitFor(() => expect(codeViewMock.scrollTo).toHaveBeenCalledTimes(1));
+  const { offset } = codeViewMock.scrollTo.mock.lastCall![0];
+  codeViewMock.renderedElements.set('diff:src/second.ts:head1', document.createElement('div'));
+
+  await view.rerender(
+    <ReviewCodeViewHarness
+      files={createComparisonFiles('head2')}
+      scrollTarget={{ path: 'src/second.ts', request: 1 }}
+      selectedPath="src/second.ts"
+      source={createBranchSource('head2')}
+    />,
+  );
+  expect(codeViewMock.scrollTo).toHaveBeenCalledTimes(2);
+  expect(codeViewMock.scrollTo).toHaveBeenLastCalledWith({
+    align: 'start',
+    behavior: 'instant',
+    id: 'diff:src/second.ts:head2',
+    offset,
+    type: 'item',
+  });
+
+  // Another comparison starts from its own top, even where it shares a path.
+  await view.rerender(
+    <ReviewCodeViewHarness
+      files={createComparisonFiles('head3')}
+      scrollTarget={{ path: 'src/second.ts', request: 1 }}
+      selectedPath="src/second.ts"
+      source={{ ref: 'head3', type: 'commit' }}
+    />,
+  );
+  expect(codeViewMock.scrollTo).toHaveBeenCalledTimes(2);
 });

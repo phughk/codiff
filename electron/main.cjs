@@ -32,8 +32,10 @@ const {
   validateRepositoryPath,
 } = require('./git-state.cjs');
 const { attachExternalLinkHandling } = require('./external-links.cjs');
+const { listReviewRequests, readReviewProjects } = require('./git-state/review-requests.cjs');
 const { normalizeOpenAIModel } = require('./codex.cjs');
 const { readCodexModels } = require('./codex-models.cjs');
+const { createPiModelCatalogLoader, readPiModels } = require('./pi-models.cjs');
 const { normalizeClaudeModel } = require('./claude.cjs');
 const { normalizeOpenCodeModel, renderOpenCodeCommand } = require('./opencode.cjs');
 const { createWalkthroughCommit } = require('./walkthrough-commit.cjs');
@@ -41,10 +43,10 @@ const { readKeyboardLayout, watchKeyboardLayout } = require('./keyboard-layout.c
 const { diagnoseWalkthroughMismatch } = require('./walkthrough-diagnosis.cjs');
 const { readCommitMessageReply } = require('./walkthrough-commit-message.cjs');
 const { normalizePiModel } = require('./pi.cjs');
+const { buildAgentModelMenu } = require('./agent-model-menu.cjs');
 const {
   detectInitialAgentBackend,
   getAgent,
-  getAgentMenuModels,
   listAgents,
   normalizeAgentBackend,
 } = require('./agent.cjs');
@@ -157,6 +159,8 @@ const windowSources = new Map();
 const windowLaunchOptions = new Map();
 /** @type {Map<number, Promise<RepositoryState>>} */
 const windowInitialRepositoryStates = new Map();
+/** @type {Map<number, symbol>} */
+const windowRepositoryRequests = new Map();
 /** @type {Map<number, number>} */
 const walkthroughProgressGenerations = new Map();
 /** @type {Map<number, string>} */
@@ -180,6 +184,9 @@ let codexModels;
 /** @type {Promise<void> | undefined} */
 let codexModelDiscovery;
 const codexModelDiscoveryAbort = new AbortController();
+/** @type {ReadonlyArray<{id: string; label: string}> | undefined} */
+let piModels;
+const piModelDiscoveryAbort = new AbortController();
 
 /**
  * @type {Map<string, ReturnType<typeof createSkillInstaller>>}
@@ -470,6 +477,7 @@ const selectAgentBackend = (backend) => {
 
   updateConfig({ settings: { ...config.settings, agentBackend } });
   if (agentBackend === 'codex') void loadCodexModels();
+  if (agentBackend === 'pi') void loadPiModels();
 };
 
 /** @param {import('./agent.cjs').Agent} agent @param {string} model */
@@ -643,16 +651,17 @@ const buildAgentSubmenu = () =>
 const buildModelSubmenu = () => {
   const agent = getActiveAgent();
   const selectedModel = config.settings[agent.modelSettingKey];
-  return getAgentMenuModels(
+  const models = agent.id === 'codex' ? codexModels : agent.id === 'pi' ? piModels : undefined;
+  return buildAgentModelMenu({
     agent,
+    models,
+    onRetryPiModelDiscovery:
+      agent.id === 'pi' && (piModels?.length ?? 0) <= agent.models.length
+        ? () => void loadPiModels()
+        : undefined,
+    onSelectModel: (model) => selectAgentModel(agent, model),
     selectedModel,
-    agent.id === 'codex' ? codexModels : undefined,
-  ).map((model) => ({
-    checked: selectedModel === model.id,
-    click: () => selectAgentModel(agent, model.id),
-    label: model.label,
-    type: 'radio',
-  }));
+  });
 };
 
 /**
@@ -722,6 +731,16 @@ const loadCodexModels = () => {
     });
   return codexModelDiscovery;
 };
+
+const loadPiModels = createPiModelCatalogLoader({
+  readModels: () => readPiModels({ signal: piModelDiscoveryAbort.signal }),
+  onModels: (models) => {
+    if (!piModelDiscoveryAbort.signal.aborted) {
+      piModels = models.length ? models : undefined;
+      Menu.setApplicationMenu(buildApplicationMenu());
+    }
+  },
+});
 
 /** @returns {Array<import('electron').MenuItemConstructorOptions>} */
 const buildReasoningEffortSubmenu = () => {
@@ -1342,6 +1361,7 @@ const createWindow = (
     walkthroughProgressGenerations.delete(webContentsId);
     windowRepositories.delete(webContentsId);
     windowSources.delete(webContentsId);
+    windowRepositoryRequests.delete(webContentsId);
     windowLaunchOptions.delete(webContentsId);
   });
   window.webContents.on('render-process-gone', () => {
@@ -1683,7 +1703,10 @@ if (squirrelStartup || !lock) {
     // Model discovery starts a login shell and an agent process. Keep it out
     // of the initial review's CPU and disk work.
     setTimeout(() => {
-      if (!quitting && getActiveAgent().id === 'codex') void loadCodexModels();
+      if (!quitting) {
+        if (getActiveAgent().id === 'codex') void loadCodexModels();
+        if (getActiveAgent().id === 'pi') void loadPiModels();
+      }
     }, 1000).unref();
 
     watchConfig((nextConfig) => {
@@ -1707,12 +1730,14 @@ if (squirrelStartup || !lock) {
       sendConfigChanged();
       Menu.setApplicationMenu(buildApplicationMenu());
       if (previousAgent !== 'codex' && getActiveAgent().id === 'codex') void loadCodexModels();
+      if (previousAgent !== 'pi' && getActiveAgent().id === 'pi') void loadPiModels();
     });
   });
 
   app.on('will-quit', () => {
     codexModelDiscoveryAbort.abort();
     sessionsServer?.close();
+    piModelDiscoveryAbort.abort();
   });
 
   app.on('activate', () => {
@@ -1779,6 +1804,8 @@ ipcMain.handle('codiff:openReleasePage', () => {
 });
 
 ipcMain.handle('codiff:getRepositoryState', async (event, source) => {
+  const request = Symbol();
+  windowRepositoryRequests.set(event.sender.id, request);
   const repositoryPath = windowRepositories.get(event.sender.id) || getLaunchPath();
   const launchOptions = windowLaunchOptions.get(event.sender.id);
   const walkthroughState = walkthroughLaunchController.getInitialRepositoryState(
@@ -1796,9 +1823,11 @@ ipcMain.handle('codiff:getRepositoryState', async (event, source) => {
   const state = initialState
     ? await initialState
     : await readRepositoryStateWithConfig(repositoryPath, source || launchOptions?.source);
-  storeResolvedRepositoryState(event.sender.id, state);
-  rememberLastRepositoryPath(state.root);
-  void resetRepositoryWatcher(event.sender.id, state.root);
+  if (windowRepositoryRequests.get(event.sender.id) === request) {
+    storeResolvedRepositoryState(event.sender.id, state);
+    rememberLastRepositoryPath(state.root);
+    void resetRepositoryWatcher(event.sender.id, state.root);
+  }
   return state;
 });
 
@@ -2235,6 +2264,14 @@ ipcMain.handle('codiff:getRepositoryHistory', async (event, limit, source) => {
   const repositoryPath = windowRepositories.get(event.sender.id) || getLaunchPath();
   return listRepositoryHistory(repositoryPath, limit, source);
 });
+
+ipcMain.handle('codiff:getReviewProjects', (event) =>
+  readReviewProjects(windowRepositories.get(event.sender.id) || getLaunchPath()),
+);
+
+ipcMain.handle('codiff:listReviewRequests', (event, query) =>
+  listReviewRequests(windowRepositories.get(event.sender.id) || getLaunchPath(), query),
+);
 
 ipcMain.handle('codiff:getGitIdentity', async (event) => {
   const repositoryPath = windowRepositories.get(event.sender.id) || getLaunchPath();

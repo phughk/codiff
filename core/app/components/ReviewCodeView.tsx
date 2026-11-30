@@ -12,16 +12,16 @@ import { SquareSplitVerticalIcon as SquareSplitVertical } from '@phosphor-icons/
 import { TerminalWindowIcon as TerminalWindow } from '@phosphor-icons/react/TerminalWindow';
 import { WarningOctagonIcon as WarningOctagon } from '@phosphor-icons/react/WarningOctagon';
 import { XIcon as X } from '@phosphor-icons/react/X';
-import {
-  type CodeViewLineSelection,
-  type CodeViewItem,
-  type CodeViewOptions,
-  type CodeViewScrollTarget,
-  type DiffLineAnnotation,
-  type FileDiffLoadedFiles,
-  type FileDiffMetadata,
-  type LineAnnotation,
-  type SelectedLineRange,
+import type {
+  CodeViewLineSelection,
+  CodeViewItem,
+  CodeViewOptions,
+  CodeViewScrollTarget,
+  DiffLineAnnotation,
+  FileDiffLoadedFiles,
+  FileDiffMetadata,
+  LineAnnotation,
+  SelectedLineRange,
 } from '@pierre/diffs';
 import {
   CodeView,
@@ -289,7 +289,7 @@ function CodeViewHeader({
   isSectionLoading: boolean;
   meta: CodeViewItemMetadata;
   onCreateFileComment: () => void;
-  onLoadSection: (file: ChangedFile, section: DiffSection) => void;
+  onLoadSection?: (file: ChangedFile, section: DiffSection) => void;
   onOpenFile?: (file: ChangedFile) => void;
   onToggleCollapsed: (file: ChangedFile, isCollapsed: boolean, reviewKey: string) => void;
   onToggleGraphPreview: (section: DiffSection) => void;
@@ -429,7 +429,7 @@ function CodeViewHeader({
           </Button>
         ) : null}
         {editActions}
-        {canLoadSection && !readOnly ? (
+        {canLoadSection && onLoadSection ? (
           <button
             className="codiff-load-button"
             disabled={isSectionLoading}
@@ -912,7 +912,7 @@ function SourceDescriptionBody({
     setEditEditorReady(false);
     setEditError(null);
     setEditing(true);
-    preloadMarkdownEditor();
+    void preloadMarkdownEditor();
   }, [canEditDescription, displayedDescription, editSubmitting]);
 
   const cancelEdit = useCallback(() => {
@@ -3032,7 +3032,7 @@ export function ReviewCodeView({
   onDeleteComment: (commentId: string) => void;
   onFindDefinitions?: (request: DefinitionSearchRequest) => Promise<DefinitionSearchResult>;
   onLoadImageContent?: (request: DiffImageContentRequest) => Promise<DiffImageContentResult>;
-  onLoadSection: (file: ChangedFile, section: DiffSection) => void;
+  onLoadSection?: (file: ChangedFile, section: DiffSection) => void;
   onLoadSectionContents?: (file: ChangedFile, section: DiffSection) => Promise<FileDiffLoadedFiles>;
   onOpenDefinition?: (candidate: DefinitionCandidate) => void;
   onOpenFile?: (file: ChangedFile) => void;
@@ -3343,7 +3343,7 @@ export function ReviewCodeView({
         const canRenderGraph = graphPreview != null;
         const isGraphPreview = canRenderGraph && graphPreviewSections.has(section.id);
         const canRenderImage =
-          !isReadOnly && onLoadImageContent != null && canRenderImagePreview(file.path, section);
+          onLoadImageContent != null && canRenderImagePreview(file.path, section);
         const canRenderMarkdown = markdownPreview != null;
         const canEditMarkdown =
           canRenderMarkdown &&
@@ -3612,6 +3612,80 @@ export function ReviewCodeView({
     reviewIdentityByPath,
     walkthroughNotes,
   ]);
+
+  // The viewer keeps the reading position across updates for the item ids that survive them. A
+  // comparison's section ids carry its head ref, so a refresh that picks up a commit replaces every
+  // item; find the file being read again by path and put the same line back where it was.
+  const readingContextKey =
+    source.type === 'branch-diff' || source.type === 'branch-working-tree'
+      ? `${source.type}:${source.ref}`
+      : sourceKey;
+  const readingPositionRef = useRef<{
+    contextKey: string;
+    itemKey: string;
+    target: Extract<CodeViewScrollTarget, { type: 'item' | 'line' }>;
+  } | null>(null);
+  useLayoutEffect(() => {
+    const viewer = codeViewRef.current?.getInstance();
+    const getItemKey = (id: string) => {
+      const meta = itemMetadata.get(id);
+      return meta && `${meta.blockId}:${meta.file.path}:${meta.section.kind}`;
+    };
+    const position = readingPositionRef.current;
+    readingPositionRef.current = null;
+    if (position?.contextKey === readingContextKey) {
+      const item = items.find(({ id }) => getItemKey(id) === position.itemKey);
+      if (item && item.id !== position.target.id) {
+        codeViewRef.current?.scrollTo({ ...position.target, id: item.id });
+      }
+    }
+
+    // Cleanups run before the viewer receives the next items, so this still reads the old layout.
+    return () => {
+      const scrollTop = viewer?.getScrollTop() ?? 0;
+      if (!viewer || scrollTop <= 0) {
+        return;
+      }
+      // Anchor to the first item or line that starts below the top edge, as the viewer does.
+      for (const { id, instance } of viewer.getRenderedItems()) {
+        const itemKey = getItemKey(id);
+        const itemTop = viewer.getTopForItem(id);
+        if (!itemKey || itemTop == null) {
+          continue;
+        }
+        const line =
+          itemTop < scrollTop
+            ? instance.getNumericScrollAnchor(scrollTop + headerHeight - itemTop)
+            : undefined;
+        if (itemTop < scrollTop && !line) {
+          continue;
+        }
+        readingPositionRef.current = {
+          contextKey: readingContextKey,
+          itemKey,
+          target: line
+            ? {
+                align: 'start',
+                behavior: 'instant',
+                id,
+                lineNumber: line.lineNumber,
+                // Line targets already clear the sticky file header; item targets do not.
+                offset: itemTop + line.top - scrollTop - headerHeight,
+                side: line.side,
+                type: 'line',
+              }
+            : {
+                align: 'start',
+                behavior: 'instant',
+                id,
+                offset: itemTop - scrollTop,
+                type: 'item',
+              },
+        };
+        return;
+      }
+    };
+  }, [headerHeight, itemMetadata, items, readingContextKey]);
 
   const codeViewItems = useMemo<ReadonlyArray<CodeViewItem<ReviewAnnotationMetadata>>>(() => {
     if (items.length > 0 || !sourceDescriptionItemId) {
@@ -4008,7 +4082,7 @@ export function ReviewCodeView({
   // context on a patch-only diff; the partial FileDiffMetadata is hydrated in
   // place (see `parseSectionDiffWithOptions` for the identity contract).
   const loadDiffFiles = useMemo(() => {
-    if (!onLoadSectionContents || isReadOnly) {
+    if (!onLoadSectionContents) {
       return undefined;
     }
 
@@ -4022,7 +4096,7 @@ export function ReviewCodeView({
 
       return loadSectionContents(target.file, target.section, onLoadSectionContents);
     };
-  }, [isReadOnly, onLoadSectionContents]);
+  }, [onLoadSectionContents]);
 
   const codeViewOptions: CodeViewOptions<ReviewAnnotationMetadata, undefined> = useMemo(
     () =>
@@ -4113,9 +4187,6 @@ export function ReviewCodeView({
               });
             return;
           }
-          if (isReadOnly) {
-            return;
-          }
           if (isInteractiveReviewEvent(line.event)) {
             return;
           }
@@ -4126,7 +4197,11 @@ export function ReviewCodeView({
           }
 
           if (shouldLoadDiffSectionContents(meta.section)) {
-            onLoadSection(meta.file, meta.section);
+            onLoadSection?.(meta.file, meta.section);
+            return;
+          }
+
+          if (isReadOnly) {
             return;
           }
 

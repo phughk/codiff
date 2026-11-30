@@ -41,6 +41,41 @@ export const shouldPreloadSectionContentsForSearch = (section: DiffSection) =>
   shouldLoadDiffSectionContents(section) ||
   (section.summary?.canLoad !== false && isPatchOnlyDiffSection(section));
 
+export const getFailedSectionLoadState = (section: DiffSection): DiffSection =>
+  isPatchOnlyDiffSection(section)
+    ? {
+        ...section,
+        summary: {
+          canLoad: false,
+          reason: 'Codiff could not load full file context.',
+        },
+      }
+    : {
+        ...section,
+        loadState: 'error',
+        summary: {
+          canLoad: false,
+          reason: 'Codiff could not load this file.',
+        },
+      };
+
+export const updateDiffSection = (
+  files: ReadonlyArray<ChangedFile>,
+  path: string,
+  sectionId: string,
+  update: (section: DiffSection) => DiffSection,
+): ReadonlyArray<ChangedFile> =>
+  files.map((file) =>
+    file.path === path
+      ? {
+          ...file,
+          sections: file.sections.map((section) =>
+            section.id === sectionId ? update(section) : section,
+          ),
+        }
+      : file,
+  );
+
 // Full file contents fetched lazily for patch-only sections via the CodeView
 // `loadDiffFiles` option. Kept outside React state so the library's in-place
 // hydration of the rendered diff is not reset by re-renders. Keyed without the
@@ -50,6 +85,75 @@ const getLoadedContentsKey = (file: ChangedFile, section: DiffSection) =>
 
 const loadedSectionContents = new Map<string, FileDiffLoadedFiles>();
 const pendingSectionLoads = new Map<string, Promise<FileDiffLoadedFiles>>();
+
+type DiffContextBoundary = {
+  addition: number;
+  deletion: number;
+};
+
+type DiffContextBounds = {
+  end?: DiffContextBoundary;
+  start?: DiffContextBoundary;
+};
+
+const focusedSectionContext = new WeakMap<
+  DiffSection,
+  { bounds: DiffContextBounds; files: FileDiffLoadedFiles }
+>();
+
+export const setFocusedSectionContext = (
+  section: DiffSection,
+  files: FileDiffLoadedFiles,
+  bounds: DiffContextBounds,
+) => {
+  focusedSectionContext.set(section, { bounds, files });
+};
+
+// Keep source line numbers and file indices while restricting the collapsed
+// rows to the unchanged context between this run and its neighboring hunks.
+const hydrateFocusedDiff = (
+  partial: FileDiffMetadata,
+  { bounds, files }: { bounds: DiffContextBounds; files: FileDiffLoadedFiles },
+): FileDiffMetadata => {
+  const diff = hydratePartialDiff('merge', partial, files);
+  const first = diff.hunks[0];
+  const last = diff.hunks.at(-1);
+  if (!first || !last) {
+    return diff;
+  }
+
+  const availableBefore = bounds.start
+    ? Math.max(
+        0,
+        Math.min(
+          first.collapsedBefore - bounds.start.addition,
+          first.deletionStart - Number(first.deletionCount > 0) - bounds.start.deletion,
+        ),
+      )
+    : first.collapsedBefore;
+  const hiddenBefore = first.collapsedBefore - availableBefore;
+  first.collapsedBefore = availableBefore;
+  for (const hunk of diff.hunks) {
+    hunk.splitLineStart -= hiddenBefore;
+    hunk.unifiedLineStart -= hiddenBefore;
+  }
+
+  const additionEnd = last.additionStart + Math.max(last.additionCount - 1, 0);
+  const deletionEnd = last.deletionStart + Math.max(last.deletionCount - 1, 0);
+  const availableAfter = Math.max(
+    0,
+    Math.min(
+      Math.min(diff.additionLines.length, bounds.end?.addition ?? Infinity) - additionEnd,
+      Math.min(diff.deletionLines.length, bounds.end?.deletion ?? Infinity) - deletionEnd,
+    ),
+  );
+  const hiddenAfter = Math.max(0, diff.additionLines.length - additionEnd) - availableAfter;
+  diff.additionLines.length = Math.min(diff.additionLines.length, additionEnd + availableAfter);
+  diff.deletionLines.length = Math.min(diff.deletionLines.length, deletionEnd + availableAfter);
+  diff.splitLineCount -= hiddenBefore + hiddenAfter;
+  diff.unifiedLineCount -= hiddenBefore + hiddenAfter;
+  return diff;
+};
 
 const fileDiffSectionLookup = new WeakMap<
   FileDiffMetadata,
@@ -102,6 +206,13 @@ export type MarkdownPreviewContents = {
   oldContents?: string;
 };
 
+// Rendering a whole document blocks the renderer for seconds at this size and
+// for minutes a few times above it. Larger added files keep the text diff.
+export const MAX_MARKDOWN_DOCUMENT_PREVIEW_LENGTH = 64 * 1024;
+
+const getDocumentPreview = (contents: string): MarkdownPreviewContents | null =>
+  contents.length > MAX_MARKDOWN_DOCUMENT_PREVIEW_LENGTH ? null : { contents };
+
 export const getMarkdownPreviewContents = (
   file: ChangedFile,
   section: DiffSection,
@@ -116,21 +227,16 @@ export const getMarkdownPreviewContents = (
   const oldFile = section.oldFile ?? loaded?.oldFile;
   const isNew = (file.status === 'added' || file.status === 'untracked') && !oldFile?.contents;
   if (newFile && (oldFile || isNew)) {
-    return {
-      contents: newFile.contents,
-      oldContents: isNew ? undefined : oldFile?.contents,
-    };
+    return isNew
+      ? getDocumentPreview(newFile.contents)
+      : { contents: newFile.contents, oldContents: oldFile?.contents };
   }
 
   if (file.status === 'deleted' && oldFile) {
     return { contents: '', oldContents: oldFile.contents };
   }
 
-  return isNew
-    ? {
-        contents: joinDiffLines(fileDiff.additionLines),
-      }
-    : null;
+  return isNew ? getDocumentPreview(joinDiffLines(fileDiff.additionLines)) : null;
 };
 
 export type GraphvizPreviewContents = {
@@ -363,9 +469,15 @@ export const parseSectionDiffWithOptions = (
     const parsedFileDiff = parsePatchFiles(section.patch, { cacheKeyPrefix: cacheKey })[0]
       ?.files[0];
     if (parsedFileDiff) {
+      const context = focusedSectionContext.get(section);
       const loaded = parsedFileDiff.isPartial ? getLoadedSectionContents(file, section) : undefined;
       let hydrated: FileDiffMetadata | null = null;
-      if (loaded) {
+      if (
+        context &&
+        (parsedFileDiff.type === 'change' || parsedFileDiff.type === 'rename-changed')
+      ) {
+        hydrated = hydrateFocusedDiff({ ...parsedFileDiff, cacheKey }, context);
+      } else if (loaded) {
         try {
           // A fresh parse under a new cache key (e.g. a whitespace toggle)
           // starts partial again even though contents were already fetched.

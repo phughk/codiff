@@ -79,6 +79,10 @@ Full GitHub and GitLab review URLs are also supported. GitLab hosts and nested p
 derived from the URL or local Git remote and authenticated through `glab`; Codiff does not require
 instance-specific configuration.
 
+In the desktop app, use **PRs** or **MRs** next to **History** to browse the current repository's
+reviews. The sidebar starts with open requests, including drafts, sorted by most recently updated.
+Select a request to open its review while keeping the list in view.
+
 Start with an LLM-generated narrative walkthrough. When generating a walkthrough without an
 explicit target, Codiff uses local changes when present and falls back to `HEAD` when the working
 tree is clean:
@@ -132,6 +136,7 @@ The command bar includes actions for common review workflows:
 - Focus File Filter
 - Find in Diffs
 - Show File Tree, Show History, and Show Walkthrough
+- Browse Pull and Merge Requests
 - Copy Review Comments
 - Copy Review Comments and Close
 - Toggle Viewed for the currently selected file
@@ -146,7 +151,10 @@ resyncs at any time, including pull requests.
 
 ## Configuration
 
-Codiff reads configuration from `~/.codiff/codiff.jsonc`. Open `Codiff > Open Config File...` to
+Codiff reads `codiff.jsonc` from `CODIFF_CONFIG_DIR` when set, then `$XDG_CONFIG_HOME/codiff`
+when `XDG_CONFIG_HOME` is an absolute path, or `~/.codiff` otherwise. Empty values count as unset.
+Window state, update state, and saved walkthroughs use the same directory.
+Open `Codiff > Open Config File...` to
 create the file with defaults and open it in your editor. The file supports JSONC comments and
 trailing commas, includes a JSON schema reference for editor completion, and is watched while Codiff
 is running so changes apply to open windows.
@@ -177,9 +185,10 @@ from the branch label in the top bar, **View → Diff → Branch Local Changes**
     "diffStyle": "split",
     "editorCommand": "",
     "lastRepositoryPath": "",
-    "openAIModel": "gpt-5.6-terra",
+    "openAIModel": "gpt-6.1-terra",
     "openAIReasoningEffort": "",
     "opencodeModel": "opencode-default",
+    "piModel": "pi-default",
     "sidebarPosition": "left",
     "showWhitespace": false,
     "taskAgents": {
@@ -252,13 +261,23 @@ application menu:
   `settings.opencodeModel`.
 - `pi` — the Pi CLI, using its configured default model.
 
+When Pi is active, its `Model` menu loads the model list from the installed `pi --list-models` command. Choose `Pi default` to defer to Pi's configured default, or select a specific provider/model. You can also set `settings.piModel` to a provider-qualified ID such as `github-copilot/gpt-6.1-terra`. IDs missing from the discovered list remain configurable and appear as custom choices; Codiff passes them to `pi --model` rather than silently reverting to `pi-default`. If Pi cannot resolve a selected ID, Codiff surfaces Pi's error.
+
 The Codex `Model` and `Reasoning Effort` menus load the installed CLI's model catalog in the
 background. They offer its visible models and supported reasoning efforts, including new models
-without a Codiff update. Legacy models omitted from a successful catalog, including GPT-5.5,
-remain configurable by ID; a selected model missing from the catalog appears as a custom choice.
+without a Codiff update. The CLI determines model visibility for its configured account and
+provider. Models omitted from a successful catalog remain configurable by ID; a selected model
+missing from the catalog appears as a custom choice.
 If discovery fails or an older CLI does not support it, the predefined model choices remain
 available, and selecting Codex or changing configuration retries discovery. Custom model IDs in
 `settings.openAIModel` are also accepted.
+
+Codex defaults to GPT-6.1 Terra with medium reasoning. With automatic reasoning selected,
+default walkthroughs of 100 or more reviewable hunks use GPT-6.1 Sol with low reasoning.
+Unavailable models fall back to Terra and then Sol, skipping the model already attempted.
+Saved model selections are preserved; select GPT-6.1 Terra and leave `openAIReasoningEffort`
+empty to adopt the new defaults. A saved GPT-5.5 selection can recover through fallback when
+it is unavailable, since GPT-5.5 has retired from Codex with ChatGPT sign-in.
 
 Set `settings.openAIReasoningEffort` to an effort supported by your selected model, for example
 `"high"` with `settings.openAIModel` set to `"gpt-6.1-sol"`. Selecting a different model in the menu
@@ -266,15 +285,11 @@ resets an explicit effort that the new model does not advertise. Leave the effor
 Codiff's existing defaults for its predefined models and inherit Codex settings for other models.
 An unsupported explicit effort reports an error rather than triggering a model fallback.
 An explicit effort also applies to a fallback model; clear it to use that model's default.
-Walkthrough caches distinguish explicit reasoning efforts, so a new generation request with a
-different effort does not reuse the previous effort's result.
+Walkthrough caches include Codiff's resolved reasoning effort, so a changed model default or
+explicit effort does not reuse the previous effort's result.
 
-Codex walkthroughs still default to GPT-5.6 Terra with low reasoning. GPT-5.6 Sol and Luna use
-medium reasoning unless you override it. If a selected model is unavailable, Codiff retries with
-Terra when applicable and then GPT-5.5, persisting the first model that succeeds unless you changed
-the selection during the run. Walkthroughs with at least 100 reviewable hunks use GPT-5.5 with low
-reasoning when Terra is the configured default and no explicit effort is configured. An explicit
-effort keeps the selected model for these large walkthroughs.
+When a fallback succeeds, Codiff saves that model unless you changed the selection during the
+run. An explicit effort keeps the selected model for large walkthroughs too.
 
 Install the backend you want and verify it is available before using `codiff -w`:
 

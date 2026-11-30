@@ -233,6 +233,14 @@ test('keys the cache on the diff and generation settings, not the review source'
   expect(
     cache.getNarrativeWalkthroughCacheKey(stagedState, codex, 'gpt-6.1-sol', undefined, ''),
   ).toBe(automatic);
+  expect(automatic).toBe(low);
+  const terraAutomatic = cache.getNarrativeWalkthroughCacheKey(stagedState, codex, 'gpt-6.1-terra');
+  expect(
+    cache.getNarrativeWalkthroughCacheKey(stagedState, codex, 'gpt-6.1-terra', undefined, 'medium'),
+  ).toBe(terraAutomatic);
+  expect(
+    cache.getNarrativeWalkthroughCacheKey(stagedState, codex, 'gpt-6.1-terra', undefined, 'low'),
+  ).not.toBe(terraAutomatic);
   expect(
     cache.getNarrativeWalkthroughCacheKey(stagedState, agent, 'sonnet', undefined, 'high'),
   ).toBe(key);

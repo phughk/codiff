@@ -1888,6 +1888,7 @@ module.exports = {
   deletePendingPullRequestComment,
   getGhCommand,
   getPullRequestHeadImageSource,
+  ghApi,
   listPullRequestHistory,
   normalizeGitHubCommit,
   normalizeGitHubPullRequestCommit,

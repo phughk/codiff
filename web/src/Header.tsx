@@ -1,5 +1,6 @@
 import { Menu } from '@base-ui/react/menu';
 import { CaretDownIcon as CaretDown } from '@phosphor-icons/react/CaretDown';
+import { Link } from '@void/react';
 import { useEffect, useState } from 'react';
 import { auth } from 'void/client/react';
 import icon from './assets/icon.webp';
@@ -9,10 +10,10 @@ const getNameParts = (name: string) =>
   name
     .trim()
     .split(/\s+/)
-    .map((part) => [...part].filter((character) => /[\p{L}\p{N}]/u.test(character)).join(''))
+    .map((part) => part.replaceAll(/[^\p{L}\p{N}]/gu, ''))
     .filter(Boolean);
 
-const getInitial = (part: string) => [...part][0]?.toLocaleUpperCase() ?? '';
+const getInitial = (part: string) => Array.from(part)[0]?.toLocaleUpperCase() ?? '';
 
 const getAvatarInitials = (name: string) => {
   const parts = getNameParts(name);
@@ -20,7 +21,7 @@ const getAvatarInitials = (name: string) => {
     return '?';
   }
   if (parts.length === 1) {
-    return [...parts[0]].slice(0, 2).join('').toLocaleUpperCase();
+    return Array.from(parts[0]).slice(0, 2).join('').toLocaleUpperCase();
   }
   return `${getInitial(parts[0])}${getInitial(parts.at(-1) ?? '')}` || '?';
 };
@@ -65,10 +66,10 @@ export default function Header() {
   return (
     <header className="codiff-web-header">
       <div className="codiff-web-header-inner">
-        <a className="codiff-web-brand" href="/">
+        <Link className="codiff-web-brand" href="/">
           <img alt="" className="codiff-web-brand-icon" draggable={false} src={icon} />
           <span>Codiff</span>
-        </a>
+        </Link>
         {isPending ? (
           <div aria-hidden className="codiff-web-header-spacer">
             <SignInButton />

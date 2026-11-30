@@ -28,6 +28,9 @@ import type {
   ReviewAssistantActivityEvent,
   ReviewAssistantRequest,
   ReviewAssistantResult,
+  ReviewProject,
+  ReviewRequestListQuery,
+  ReviewRequestPage,
   ReviewSource,
   SaveMarkdownDocumentRequest,
   SaveMarkdownDocumentResult,
@@ -85,6 +88,7 @@ declare global {
       getRepositoryFile: (path: string) => Promise<RepositoryFileDocument>;
       getRepositoryHistory: (limit?: number, source?: ReviewSource) => Promise<RepositoryHistory>;
       getRepositoryState: (source?: ReviewSource) => Promise<RepositoryState>;
+      getReviewProjects: () => Promise<ReadonlyArray<ReviewProject>>;
       getSourceRevision: (source: ReviewSource) => Promise<string | null>;
       getTerminalHelperStatus: () => Promise<TerminalHelperStatus>;
       getUpdateStatus: () => Promise<CodiffUpdateStatus>;
@@ -92,6 +96,7 @@ declare global {
       installAgentSkill: () => Promise<AgentSkillStatus>;
       installTerminalHelper: () => Promise<TerminalHelperStatus>;
       isWindowFullScreen: () => Promise<boolean>;
+      listReviewRequests: (query: ReviewRequestListQuery) => Promise<ReviewRequestPage>;
       markPlanReady: () => Promise<void>;
       markWindowReady: () => void;
       onConfigChanged: (callback: (config: CodiffConfig) => void) => () => void;

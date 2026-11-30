@@ -802,7 +802,7 @@ const getWalkthroughSize = (state) => ({
 });
 
 /**
- * Use the compatibility model for large default-Codex walkthroughs. Explicit
+ * Use the stronger fallback model for large default-Codex walkthroughs. Explicit
  * model or effort selections and non-Codex backends keep their configured model.
  *
  * @param {RepositoryState} state

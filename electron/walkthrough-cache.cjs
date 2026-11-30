@@ -9,6 +9,7 @@ const {
   buildNarrativeWalkthroughPrompt,
   normalizeNarrativeWalkthrough,
 } = require('./narrative-walkthrough.cjs');
+const { getOpenAIModelReasoningEffort } = require('./codex.cjs');
 const { narrativeWalkthroughResponseSchema } = require('./narrative-walkthrough-schema.cjs');
 const {
   pruneStoredWalkthroughs,
@@ -117,8 +118,10 @@ const PROMPT_TEMPLATE_HASH = createHash('sha256')
  * @param {unknown} [customPrompt]
  * @param {string} [reasoningEffort]
  */
-const getNarrativeWalkthroughCacheKey = (state, agent, model, customPrompt, reasoningEffort) =>
-  createHash('sha256')
+const getNarrativeWalkthroughCacheKey = (state, agent, model, customPrompt, reasoningEffort) => {
+  const codexEffort =
+    agent.id === 'codex' ? getOpenAIModelReasoningEffort(model, reasoningEffort) : undefined;
+  return createHash('sha256')
     .update(
       JSON.stringify({
         agent: agent.id,
@@ -126,14 +129,13 @@ const getNarrativeWalkthroughCacheKey = (state, agent, model, customPrompt, reas
         diff: getWalkthroughDiffHash(state.files),
         model: agent.normalizeModel(model),
         prompt: PROMPT_TEMPLATE_HASH,
-        ...(agent.id === 'codex' && reasoningEffort?.trim()
-          ? { reasoningEffort: reasoningEffort.trim() }
-          : {}),
+        ...(codexEffort ? { reasoningEffort: codexEffort } : {}),
         responseSchema: narrativeWalkthroughResponseSchema,
         version: WALKTHROUGH_CACHE_KEY_VERSION,
       }),
     )
     .digest('hex');
+};
 
 /**
  * @param {any} group

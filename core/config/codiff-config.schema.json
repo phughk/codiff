@@ -76,7 +76,7 @@
         },
         "openAIModel": {
           "type": "string",
-          "default": "gpt-5.6-terra",
+          "default": "gpt-6.1-terra",
           "description": "The OpenAI model to use for review assistance and walkthroughs."
         },
         "openAIReasoningEffort": {
@@ -93,7 +93,7 @@
         "piModel": {
           "type": "string",
           "default": "pi-default",
-          "description": "The Pi model to use for review assistance and walkthroughs when agentBackend is 'pi'."
+          "description": "The Pi model to use for review assistance and walkthroughs when agentBackend is 'pi'. Use 'pi-default' to preserve Pi's configured default, or a provider-qualified model id such as 'github-copilot/gpt-6.1-terra'."
         },
         "renderMarkdownAs": {
           "type": "string",
