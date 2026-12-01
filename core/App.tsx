@@ -2,6 +2,7 @@ import { ArrowSquareOutIcon as ArrowSquareOut } from '@phosphor-icons/react/Arro
 import { ClockCounterClockwiseIcon as ClockCounterClockwise } from '@phosphor-icons/react/ClockCounterClockwise';
 import { GitPullRequestIcon as GitPullRequest } from '@phosphor-icons/react/GitPullRequest';
 import { PathIcon as Path } from '@phosphor-icons/react/Path';
+import { StackIcon as Stack } from '@phosphor-icons/react/Stack';
 import { TreeStructureIcon as TreeStructure } from '@phosphor-icons/react/TreeStructure';
 import type { FileDiffLoadedFiles } from '@pierre/diffs';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -38,6 +39,8 @@ import { ReviewRequestSidebar } from './app/components/ReviewRequestSidebar.tsx'
 import { ReviewSubmitConfirmDialog } from './app/components/ReviewSubmitConfirmDialog.tsx';
 import { ReviewTopBar } from './app/components/ReviewTopBar.tsx';
 import { Sidebar } from './app/components/Sidebar.tsx';
+import { StagedReviewSidebar } from './app/components/staged-review/StagedReviewSidebar.tsx';
+import { StagedReviewView } from './app/components/staged-review/StagedReviewView.tsx';
 import { Toast, type ToastMessage } from './app/components/Toast.tsx';
 import { CommitView } from './app/components/walkthrough/CommitView.tsx';
 import {
@@ -49,6 +52,7 @@ import { WalkthroughProgress } from './app/components/walkthrough/WalkthroughPro
 import { useAppCommands } from './app/hooks/useAppCommands.ts';
 import { useAppKeyboardShortcuts } from './app/hooks/useAppKeyboardShortcuts.ts';
 import { useAppReviewComments } from './app/hooks/useAppReviewComments.ts';
+import { useAppStagedReview } from './app/hooks/useAppStagedReview.ts';
 import { useAppWalkthrough } from './app/hooks/useAppWalkthrough.ts';
 import { useChangeQuestions } from './app/hooks/useChangeQuestions.ts';
 import { createCodeEditingStore, useUnsavedCodeEditsGuard } from './app/hooks/useCodeEditing.ts';
@@ -64,6 +68,7 @@ import { useResizableSidebar } from './app/hooks/useResizableSidebar.ts';
 import { useReviewProjects } from './app/hooks/useReviewProjects.ts';
 import { useReviewFileState } from './app/hooks/useReviewState.ts';
 import { useSourceRevisionWatcher } from './app/hooks/useSourceRevisionWatcher.ts';
+import { useStagedReviewCommands } from './app/hooks/useStagedReviewCommands.ts';
 import { createDefaultConfig } from './config/defaults.ts';
 import { getShortcutLabel } from './config/keymap.ts';
 import type { CodiffConfig } from './config/types.ts';
@@ -410,6 +415,7 @@ export default function App({
     stateGenerationRef,
     stateRef,
   });
+  const stagedReview = useAppStagedReview({ sidebarMode, state, stateRef });
   const [hunkNavigation, setHunkNavigation] = useState<{
     direction: 1 | -1;
     request: number;
@@ -846,7 +852,13 @@ export default function App({
 
       setLaunchOptions(nextLaunchOptions);
       setSidebarMode(
-        shouldLoadNarrative ? 'walkthrough' : shouldStartInHistory ? 'history' : 'tree',
+        nextLaunchOptions.stagedReview && filesPresent
+          ? 'staged-review'
+          : shouldLoadNarrative
+            ? 'walkthrough'
+            : shouldStartInHistory
+              ? 'history'
+              : 'tree',
       );
       if (shouldLoadNarrative) {
         startWalkthroughLoading();
@@ -1903,6 +1915,15 @@ export default function App({
     stateRef,
     viewedRef,
   });
+  const stagedReviewCommands = useStagedReviewCommands({
+    changeSidebarMode: changeReviewMode,
+    controller: stagedReview,
+    sidebarMode,
+  });
+  const allCommandBarCommands = useMemo(
+    () => [...commandBarCommands, ...stagedReviewCommands],
+    [commandBarCommands, stagedReviewCommands],
+  );
 
   const updateSelectedPathFromScroll = useCallback(
     (viewer: CodeViewInstance) => {
@@ -1974,7 +1995,8 @@ export default function App({
             visibleFiles.length === 0 ||
             showPlainCommitView ||
             showAgentUnavailablePanel ||
-            showNarrativeWalkthrough)),
+            showNarrativeWalkthrough ||
+            sidebarMode === 'staged-review')),
       ),
   );
   const agentLabel = getAgentLabel(activeAgentBackend);
@@ -2188,6 +2210,11 @@ export default function App({
       value: 'walkthrough',
     },
     {
+      icon: <Stack aria-hidden size={14} weight="bold" />,
+      label: 'Stages',
+      value: 'staged-review',
+    },
+    {
       icon: <TreeStructure aria-hidden size={14} weight="bold" />,
       label: 'Tree',
       value: 'tree',
@@ -2354,7 +2381,7 @@ export default function App({
         visible={diffSearchVisible}
       />
       <CommandBar
-        commands={commandBarCommands}
+        commands={allCommandBarCommands}
         keymap={codiffConfig.keymap}
         onClose={closeCommandBar}
         visible={commandBarVisible}
@@ -2388,7 +2415,9 @@ export default function App({
       ) : null}
       <KeyboardShortcutsHelp keymap={codiffConfig.keymap} visible={shortcutsHelpVisible} />
       <aside className="squircle sidebar">
-        {sidebarMode === 'pull-requests' ? null : (
+        {sidebarMode === 'pull-requests' ? null : sidebarMode === 'staged-review' ? (
+          <StagedReviewSidebar controller={stagedReview} />
+        ) : (
           <Sidebar
             commitFiles={state.files}
             commitViewOpen={showPlainCommitView}
@@ -2482,6 +2511,12 @@ export default function App({
               onCommit={commitWalkthrough}
               onCommitOutput={subscribeToCommitOutput}
               onUpdateMessage={updateWalkthroughCommitMessage}
+            />
+          ) : sidebarMode === 'staged-review' ? (
+            <StagedReviewView
+              controller={stagedReview}
+              files={state.files}
+              reviewProps={commonReviewProps}
             />
           ) : showNarrativeWalkthrough && narrativeWalkthrough ? (
             <NarrativeWalkthroughView

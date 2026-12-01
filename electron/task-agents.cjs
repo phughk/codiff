@@ -13,6 +13,7 @@ const { getAgent } = require('./agent.cjs');
 const TASK_LABELS = {
   ask: 'Ask',
   review: 'Review',
+  stagedReview: 'Staged Review',
   walkthrough: 'Walkthrough',
 };
 

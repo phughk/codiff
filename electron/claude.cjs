@@ -31,6 +31,7 @@ const CLAUDE_NOT_LOGGED_IN_MESSAGE =
  *   fallbackModel?: string;
  *   commandTransport?: import('./agent-command.cjs').AgentCommandTransport;
  *   investigate?: boolean;
+ *   readableDirectories?: ReadonlyArray<string>;
  *   model?: string;
  *   onActivity?: (activity: import('../core/types.ts').AgentActivity) => void;
  *   onModelFallback?: (fallbackModel: string, originalModel: string) => Promise<void> | void;
@@ -291,6 +292,7 @@ const runClaude = async (
           claudeModel,
           '--add-dir',
           repoRoot,
+          ...(options.readableDirectories ?? []).flatMap((directory) => ['--add-dir', directory]),
           '--permission-mode',
           'dontAsk',
           '--no-session-persistence',

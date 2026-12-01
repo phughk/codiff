@@ -181,7 +181,7 @@ const normalizeAgentBackend = (backend) =>
     : 'codex';
 
 /** @type {ReadonlyArray<import('../core/config/types.ts').CodiffAgentTask>} */
-const AGENT_TASKS = ['ask', 'review', 'walkthrough'];
+const AGENT_TASKS = ['ask', 'review', 'stagedReview', 'walkthrough'];
 
 /**
  * @param {unknown} value
@@ -392,6 +392,10 @@ const mergeConfig = (raw) => {
       walkthroughCacheMaxAgeDays: normalizeWalkthroughCacheMaxAgeDays(
         rawSettings.walkthroughCacheMaxAgeDays,
       ),
+      stagedReviewPrompt:
+        typeof rawSettings.stagedReviewPrompt === 'string'
+          ? rawSettings.stagedReviewPrompt
+          : defaults.settings.stagedReviewPrompt,
       walkthroughPrompt:
         typeof rawSettings.walkthroughPrompt === 'string'
           ? rawSettings.walkthroughPrompt

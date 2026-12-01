@@ -1,0 +1,33 @@
+{
+  "cases": [
+    {
+      "id": "monospace-4629",
+      "description": "directus/monospace PR #4629, Per-collection MCP tools (87 files, +13,436/-628).",
+      "repositoryEnv": "CODIFF_EVAL_MONOSPACE",
+      "source": { "type": "commit", "ref": "16c830d067629206c2d00a0ab7de2a00c0874fe1" },
+      "expectedRefactors": ["structured errors", "general_tools"],
+      "expectedPairs": [
+        {
+          "oldPath": "crates/monospace/src/ai/tools/mutate_schema.rs",
+          "path": "crates/monospace/src/ai/general_tools/mutate_schema.rs"
+        }
+      ]
+    },
+    {
+      "id": "codiff-large",
+      "description": "Codiff's own large walkthrough eval commit (30 files, 145 hunks).",
+      "repositoryEnv": "CODIFF_EVAL_CODIFF",
+      "source": { "type": "commit", "ref": "6354103" },
+      "expectedRefactors": [],
+      "expectedPairs": []
+    },
+    {
+      "id": "codiff-medium",
+      "description": "Codiff's own medium walkthrough eval commit (21 files, 67 hunks).",
+      "repositoryEnv": "CODIFF_EVAL_CODIFF",
+      "source": { "type": "commit", "ref": "7e71d5f" },
+      "expectedRefactors": [],
+      "expectedPairs": []
+    }
+  ]
+}

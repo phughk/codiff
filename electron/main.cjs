@@ -47,6 +47,7 @@ const { buildAgentModelMenu } = require('./agent-model-menu.cjs');
 const {
   detectInitialAgentBackend,
   getAgent,
+  getAgentMenuModels,
   listAgents,
   normalizeAgentBackend,
 } = require('./agent.cjs');
@@ -133,6 +134,7 @@ const {
 const { getPlanReviewPath, readPlanReview, writePlanReview } = require('./plan-review.cjs');
 const { createSharedPlanSnapshot } = require('./shared-plan.cjs');
 const { createWalkthroughProgressReporter } = require('./walkthrough-progress.cjs');
+const { registerStagedReviewHandlers } = require('./staged-review/ipc.cjs');
 
 /**
  * @typedef {import('../core/config/types.ts').CodiffConfig} CodiffConfig
@@ -228,7 +230,7 @@ const readRepositoryStateWithConfig = (repositoryPath, source) =>
 
 /** @param {string} repositoryPath @param {CodiffLaunchOptions} launchOptions */
 const readInitialRepositoryStateWithConfig = (repositoryPath, launchOptions) =>
-  launchOptions.walkthrough && !launchOptions.walkthroughFile
+  (launchOptions.walkthrough || launchOptions.stagedReview) && !launchOptions.walkthroughFile
     ? readWalkthroughRepositoryState(repositoryPath, launchOptions.source, {
         localChanges: config.settings.branchLocalChanges,
         showWhitespace: config.settings.showWhitespace,
@@ -673,6 +675,7 @@ const buildModelSubmenu = () => {
 const buildTaskAgentSubmenu = () =>
   /** @type {Array<import('../core/config/types.ts').CodiffAgentTask>} */ ([
     'walkthrough',
+    'stagedReview',
     'review',
     'ask',
   ]).map((task) => {
@@ -1520,7 +1523,12 @@ const focusOrCreateWindow = (
         );
 
   if (matchingWindow) {
-    if (launchOptions.planFile || launchOptions.walkthrough || launchOptions.walkthroughFile) {
+    if (
+      launchOptions.planFile ||
+      launchOptions.walkthrough ||
+      launchOptions.stagedReview ||
+      launchOptions.walkthroughFile
+    ) {
       walkthroughLaunchController.clear(matchingWebContentsId);
       windowRepositories.set(matchingWebContentsId, identity?.repositoryRoot || repositoryPath);
       windowLaunchOptions.set(matchingWebContentsId, launchOptions);
@@ -2122,6 +2130,18 @@ ipcMain.handle('codiff:getNarrativeWalkthrough', async (event, source, options) 
       status: 'unavailable',
     };
   }
+});
+
+registerStagedReviewHandlers({
+  getCustomPrompt: () => config.settings.stagedReviewPrompt,
+  getMaxAgeDays: () => config.settings.walkthroughCacheMaxAgeDays,
+  ipcMain,
+  readState: (webContentsId, source) =>
+    readRepositoryStateWithConfig(
+      windowRepositories.get(webContentsId) || getLaunchPath(),
+      source || windowLaunchOptions.get(webContentsId)?.source,
+    ),
+  resolveTaskAgent: (webContentsId) => resolveWindowTaskAgent(webContentsId, 'stagedReview'),
 });
 
 ipcMain.handle('codiff:shareWalkthrough', async (event, snapshot) => {

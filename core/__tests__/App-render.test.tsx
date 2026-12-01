@@ -601,6 +601,7 @@ test('stale persisted collapsed sidebar state does not hide the sidebar on launc
   const modes = modeControl?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [];
   expect([...modes].map((mode) => mode.textContent)).toEqual([
     'Walkthrough',
+    'Stages',
     'Tree',
     'History',
     'PRs',

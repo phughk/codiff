@@ -507,6 +507,8 @@ export type CodiffLaunchOptions = {
   planResultFile?: string;
   repositoryPathProvided: boolean;
   source?: ReviewSource;
+  /** Open in staged review mode (--staged-review). */
+  stagedReview?: boolean;
   walkthrough: boolean;
   walkthroughContext?: WalkthroughContext;
   /** Path to a pre-authored {@link NarrativeWalkthrough} JSON file (--walkthrough-file). */

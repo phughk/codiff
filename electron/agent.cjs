@@ -14,6 +14,7 @@ const { readPiSessionContext } = require('./pi-session-context.cjs');
  * @typedef {{
  *   fallbackModel?: string;
  *   investigate?: boolean;
+ *   readableDirectories?: ReadonlyArray<string>;
  *   model?: string;
  *   onMetrics?: (metrics: {
  *     transport: 'app-server' | 'exec';

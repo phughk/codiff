@@ -2,6 +2,11 @@ import type { NativeKeyboardLayout } from './config/keyboard-layout.ts';
 import type { CodiffAgentBackend, CodiffConfig } from './config/types.ts';
 import type { SessionCommentExport } from './lib/review-comments.ts';
 import type {
+  StagedReviewProgressPhase,
+  StagedReviewRequestOptions,
+  StagedReviewResult,
+} from './staged-review-types.ts';
+import type {
   AgentReviewRequest,
   AgentReviewResult,
   AgentSkillStatus,
@@ -90,6 +95,10 @@ declare global {
       getRepositoryState: (source?: ReviewSource) => Promise<RepositoryState>;
       getReviewProjects: () => Promise<ReadonlyArray<ReviewProject>>;
       getSourceRevision: (source: ReviewSource) => Promise<string | null>;
+      getStagedReview?: (
+        source?: ReviewSource,
+        options?: StagedReviewRequestOptions,
+      ) => Promise<StagedReviewResult>;
       getTerminalHelperStatus: () => Promise<TerminalHelperStatus>;
       getUpdateStatus: () => Promise<CodiffUpdateStatus>;
       increaseCodeFontSize: () => Promise<void>;
@@ -126,6 +135,9 @@ declare global {
         }) => { status: 'ok' } | { reason: string; status: 'error' },
       ) => () => void;
       onSessionCommentsRequest: (callback: () => ReadonlyArray<SessionCommentExport>) => () => void;
+      onStagedReviewProgress?: (
+        callback: (progress: { phase: StagedReviewProgressPhase }) => void,
+      ) => () => void;
       onUpdateStatusChanged: (callback: (status: CodiffUpdateStatus) => void) => () => void;
       onWalkthroughCommitOutput: (callback: (chunk: string) => void) => () => void;
       onWalkthroughProgress: (callback: (progress: WalkthroughProgressEvent) => void) => () => void;

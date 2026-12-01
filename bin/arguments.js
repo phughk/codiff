@@ -78,6 +78,11 @@ export const flagDefinitions = [
     type: 'boolean',
   },
   {
+    description: 'Start a staged review; use HEAD when there are no local changes.',
+    name: 'staged-review',
+    type: 'boolean',
+  },
+  {
     description: 'Show version number and exit.',
     name: 'version',
     short: 'v',
@@ -129,6 +134,10 @@ const usageExamples = [
   { command: 'codiff --plan plan.md --share', description: 'Share a Markdown plan.' },
   { command: 'codiff -w', description: 'Walk through local changes, or HEAD when clean.' },
   { command: 'codiff -w a1b2c3d', description: 'Generate a narrative walkthrough for a commit.' },
+  {
+    command: 'codiff --staged-review <pr-url>',
+    description: 'Review a pull request in ordered stages.',
+  },
   { command: 'codiff --share', description: 'Share local changes, or HEAD when clean.' },
   { command: 'codiff --share HEAD', description: 'Share a walkthrough for a commit.' },
 ];
@@ -479,6 +488,7 @@ export const parseArguments = (args) => {
     ...(values.public === true ? { public: true } : {}),
     requestedPath: resolve(requestedPath ?? process.cwd()),
     ...(values.share === true ? { share: true } : {}),
+    ...(values['staged-review'] === true ? { stagedReview: true } : {}),
     version: values.version === true,
     walkthrough: values.walkthrough === true || (values.share === true && !planFilePath),
     ...(values['walkthrough-guide'] === true ? { walkthroughGuide: true } : {}),

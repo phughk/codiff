@@ -127,15 +127,21 @@
           "default": false,
           "description": "Show whitespace-only changes in diffs and file line counts."
         },
+        "stagedReviewPrompt": {
+          "type": "string",
+          "default": "",
+          "description": "Additional instructions appended to staged review prompts. Use this to request a language or level of detail while Codiff keeps its unit ids, coverage rules, and schema."
+        },
         "taskAgents": {
           "type": "object",
           "additionalProperties": false,
           "default": {
             "ask": { "agent": "", "model": "" },
             "review": { "agent": "", "model": "" },
+            "stagedReview": { "agent": "", "model": "" },
             "walkthrough": { "agent": "", "model": "" }
           },
-          "description": "Choose a different agent or model per task: 'ask' answers Ask on review comments, 'review' writes Review comments on the diff, and 'walkthrough' generates walkthroughs and their commit messages. Empty values fall back to agentBackend and the agent's model setting.",
+          "description": "Choose a different agent or model per task: 'ask' answers Ask on review comments, 'review' writes Review comments on the diff, 'stagedReview' splits a change into staged review steps, and 'walkthrough' generates walkthroughs and their commit messages. Empty values fall back to agentBackend and the agent's model setting.",
           "properties": {
             "ask": {
               "type": "object",
@@ -155,6 +161,23 @@
               }
             },
             "review": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "agent": {
+                  "type": "string",
+                  "enum": ["", "codex", "claude", "opencode", "pi"],
+                  "default": "",
+                  "description": "Agent CLI for this task. Leave empty to use agentBackend."
+                },
+                "model": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Model for this task. Leave empty to use the agent's model setting, such as claudeModel."
+                }
+              }
+            },
+            "stagedReview": {
               "type": "object",
               "additionalProperties": false,
               "properties": {

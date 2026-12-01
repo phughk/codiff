@@ -308,23 +308,44 @@ const consumeOpenCodeEventStream = async (response, sessionId, onProgress, state
 /** Read-only OpenCode tools allowed while investigating a question. */
 const OPENCODE_INVESTIGATION_TOOLS = Object.freeze(['glob', 'grep', 'list', 'read']);
 
-/** @param {boolean | undefined} investigate */
-const getOpenCodePermissionEnv = (investigate) =>
+/**
+ * @param {boolean | undefined} investigate
+ * @param {ReadonlyArray<string>} [readableDirectories] extra directories outside the repo to read
+ */
+const getOpenCodePermissionEnv = (investigate, readableDirectories = []) =>
   JSON.stringify({
     '*': 'deny',
     ...(investigate
       ? Object.fromEntries(OPENCODE_INVESTIGATION_TOOLS.map((tool) => [tool, 'allow']))
       : {}),
+    ...(investigate && readableDirectories.length > 0
+      ? {
+          external_directory: Object.fromEntries(
+            readableDirectories.map((directory) => [`${directory}/*`, 'allow']),
+          ),
+        }
+      : {}),
   });
 
-/** Later rules take precedence, so allowances follow the blanket deny. @param {boolean | undefined} investigate */
-const getOpenCodeSessionPermission = (investigate) => [
+/**
+ * Later rules take precedence, so allowances follow the blanket deny.
+ * @param {boolean | undefined} investigate
+ * @param {ReadonlyArray<string>} [readableDirectories]
+ */
+const getOpenCodeSessionPermission = (investigate, readableDirectories = []) => [
   { action: 'deny', pattern: '*', permission: '*' },
   ...(investigate
     ? OPENCODE_INVESTIGATION_TOOLS.map((permission) => ({
         action: 'allow',
         pattern: '*',
         permission,
+      }))
+    : []),
+  ...(investigate
+    ? readableDirectories.map((directory) => ({
+        action: 'allow',
+        pattern: `${directory}/*`,
+        permission: 'external_directory',
       }))
     : []),
 ];
@@ -348,6 +369,7 @@ const getOpenCodeServerModel = (model) => {
  *   commandTransport?: import('./agent-command.cjs').AgentCommandTransport;
  *   fallbackModel?: string;
  *   investigate?: boolean;
+ *   readableDirectories?: ReadonlyArray<string>;
  *   model?: string;
  *   onModelFallback?: (fallbackModel: string, originalModel: string) => Promise<void> | void;
  *   onPartialText?: (delta: string) => void;
@@ -398,7 +420,10 @@ const runOpenCode = async (
           cwd: repoRoot,
           env: {
             ...environment,
-            OPENCODE_PERMISSION: getOpenCodePermissionEnv(options.investigate),
+            OPENCODE_PERMISSION: getOpenCodePermissionEnv(
+              options.investigate,
+              options.readableDirectories,
+            ),
           },
           stdio: ['pipe', 'pipe', 'pipe'],
         });
@@ -474,7 +499,10 @@ const runOpenCode = async (
         cwd: repoRoot,
         env: {
           ...environment,
-          OPENCODE_PERMISSION: getOpenCodePermissionEnv(options.investigate),
+          OPENCODE_PERMISSION: getOpenCodePermissionEnv(
+            options.investigate,
+            options.readableDirectories,
+          ),
         },
         stdio: ['ignore', 'pipe', 'pipe'],
       },
@@ -560,7 +588,10 @@ const runOpenCode = async (
       const sessionResponse = await request('/session', {
         body: JSON.stringify({
           agent: 'build',
-          permission: getOpenCodeSessionPermission(options.investigate),
+          permission: getOpenCodeSessionPermission(
+            options.investigate,
+            options.readableDirectories,
+          ),
           title: 'Codiff walkthrough',
         }),
         headers: { 'content-type': 'application/json' },

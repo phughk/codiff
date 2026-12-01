@@ -1,6 +1,7 @@
 import type { CodeViewHandle } from '@pierre/diffs/react';
 import type { ReactNode } from 'react';
 import type { CodiffAgentBackend } from '../config/types.ts';
+import type { StagedReviewAnnotationMetadata } from '../staged-review-types.ts';
 import type {
   AgentActivity,
   AgentReviewSeverity,
@@ -54,6 +55,7 @@ type WalkthroughHeaderAnnotationMetadata = {
 };
 
 export type ReviewAnnotationMetadata =
+  | StagedReviewAnnotationMetadata
   | CodeQualityAnnotationMetadata
   | GraphvizPreviewAnnotationMetadata
   | ImagePreviewAnnotationMetadata
@@ -167,7 +169,7 @@ export type SessionCommentReply = {
   createdAt: number;
 };
 
-export type SidebarMode = 'tree' | 'walkthrough' | 'history' | 'pull-requests';
+export type SidebarMode = 'tree' | 'walkthrough' | 'staged-review' | 'history' | 'pull-requests';
 
 export type PullRequestSource = Extract<ReviewSource, { type: 'pull-request' }>;
 

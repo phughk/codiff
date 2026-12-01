@@ -30,6 +30,7 @@ const CODEX_NOT_FOUND_MESSAGE =
  *   fallbackModel?: string;
  *   commandTransport?: import('./agent-command.cjs').AgentCommandTransport;
  *   investigate?: boolean;
+ *   readableDirectories?: ReadonlyArray<string>;
  *   model?: string;
  *   onActivity?: (activity: import('../core/types.ts').AgentActivity) => void;
  *   onMetrics?: (metrics: {

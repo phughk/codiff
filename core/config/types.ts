@@ -8,7 +8,7 @@ export type CodiffAgentBackend = 'codex' | 'claude' | 'opencode' | 'pi';
  */
 export type BranchLocalChangesMode = 'branch' | 'combined' | 'local' | 'separate';
 /** The AI operations whose agent and model can be chosen separately. */
-export type CodiffAgentTask = 'ask' | 'review' | 'walkthrough';
+export type CodiffAgentTask = 'ask' | 'review' | 'stagedReview' | 'walkthrough';
 
 /** An empty `agent` uses the default agent; an empty `model` uses that agent's model setting. */
 export type CodiffTaskAgent = {
@@ -38,6 +38,8 @@ export type CodiffSettings = {
   showOutdated: boolean;
   showWhitespace: boolean;
   sidebarPosition: 'left' | 'right';
+  /** Extra instructions appended to staged review prompts. */
+  stagedReviewPrompt: string;
   taskAgents: Record<CodiffAgentTask, CodiffTaskAgent>;
   theme: CodiffTheme;
   walkthroughCacheMaxAgeDays: number;

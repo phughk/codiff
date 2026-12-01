@@ -1,5 +1,6 @@
 @import '@nkzw/mdx-editor/styles.css';
 @import './walkthrough.css';
+@import './staged-review.css';
 
 @layer base {
   @font-face {

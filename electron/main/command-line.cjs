@@ -128,6 +128,9 @@ const parseCommandLineArguments = (commandLine = process.argv) => {
         short: 'w',
         type: 'boolean',
       },
+      'staged-review': {
+        type: 'boolean',
+      },
       agent: {
         type: 'string',
       },
@@ -375,6 +378,10 @@ const parseCommandLineArguments = (commandLine = process.argv) => {
                     type: 'branch-working-tree',
                   }
                 : undefined,
+      ...((useEnvironment && process.env.CODIFF_STAGED_REVIEW === '1') ||
+      values['staged-review'] === true
+        ? { stagedReview: true }
+        : {}),
       walkthrough:
         (useEnvironment && process.env.CODIFF_WALKTHROUGH === '1') || values.walkthrough === true,
       ...(walkthroughContextPath
@@ -443,6 +450,7 @@ const getInitialRepositoryPath = (
     !launchOptions.repositoryPathProvided &&
     !launchOptions.source &&
     !launchOptions.walkthrough &&
+    !launchOptions.stagedReview &&
     !launchOptions.planFile
   ) {
     return resolve(lastRepositoryPath);

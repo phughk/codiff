@@ -119,6 +119,7 @@ import { getReviewIdentity, isReviewIdentityViewed } from '../../lib/review-iden
 import { getScrollLineProgress } from '../../lib/review-scroll.ts';
 import { applySearchHighlights } from '../../lib/search-highlights.ts';
 import { getSourceKey } from '../../lib/source.ts';
+import type { StagedReviewDiffHooks } from '../../staged-review-types.ts';
 import type {
   AgentActivity,
   AgentReviewSeverity,
@@ -2992,6 +2993,7 @@ export function ReviewCodeView({
   sourceDescriptionActions,
   sourceDescriptionAssetUrls,
   sourceDescriptionFooter,
+  stagedReview,
   supportsReviewCommentActions,
   theme = 'system',
   viewed,
@@ -3064,6 +3066,8 @@ export function ReviewCodeView({
   sourceDescriptionActions?: ReactNode;
   sourceDescriptionAssetUrls?: Readonly<Record<string, string>>;
   sourceDescriptionFooter?: ReactNode;
+  /** Staged review hooks: extra annotations, row decoration, and styles. */
+  stagedReview?: StagedReviewDiffHooks;
   supportsReviewCommentActions: boolean;
   theme?: CodiffPreferences['theme'];
   viewed: Record<string, string>;
@@ -3553,7 +3557,11 @@ export function ReviewCodeView({
           continue;
         }
         nextItems.push({
-          annotations: [...annotationMap.values(), ...codeQualityAnnotations],
+          annotations: [
+            ...annotationMap.values(),
+            ...codeQualityAnnotations,
+            ...(stagedReview?.getLineAnnotations(file) ?? []),
+          ],
           collapsed: isCollapsed,
           fileDiff,
           id,
@@ -3567,7 +3575,7 @@ export function ReviewCodeView({
                   ? `${metadata.finding.fingerprint}:${metadata.finding.status}`
                   : '',
               )
-              .join(',')}`,
+              .join(',')}${stagedReview ? `:staged:${stagedReview.versionKey}` : ''}`,
           ),
         });
       }
@@ -3608,6 +3616,7 @@ export function ReviewCodeView({
     selectedPath,
     showWhitespace,
     source.type,
+    stagedReview,
     viewed,
     reviewIdentityByPath,
     walkthroughNotes,
@@ -4291,6 +4300,9 @@ export function ReviewCodeView({
             'codiff-loading-summary-item',
             Boolean(metadata && loadingSectionIds.has(metadata.section.id)),
           );
+          if (phase !== 'unmount' && stagedReview && metadata && context.item.type === 'diff') {
+            stagedReview.decorate(node, metadata.file);
+          }
           if (definitionModifierActiveRef.current) {
             window.requestAnimationFrame(() => {
               if (
@@ -4313,7 +4325,9 @@ export function ReviewCodeView({
         },
         themeType: theme,
         tokenizeMaxLength: 100_000,
-        unsafeCSS: codeViewUnsafeCSS,
+        unsafeCSS: stagedReview
+          ? `${codeViewUnsafeCSS}\n${stagedReview.unsafeCSS}`
+          : codeViewUnsafeCSS,
         useTokenTransformer: workerHighlighterOptions.useTokenTransformer,
       }) satisfies CodeViewOptions<ReviewAnnotationMetadata, undefined>,
     [
@@ -4337,6 +4351,7 @@ export function ReviewCodeView({
       showWhitespace,
       source,
       sourceKey,
+      stagedReview,
       theme,
       wordWrap,
     ],
@@ -5332,6 +5347,9 @@ export function ReviewCodeView({
       _fileOrDiff: unknown,
       item: CodeViewItem<ReviewAnnotationMetadata>,
     ) => {
+      if (annotation.metadata.type === 'staged-review') {
+        return stagedReview?.renderAnnotation(annotation.metadata) ?? null;
+      }
       if (annotation.metadata.type === 'image-preview') {
         const meta = itemMetadata.get(item.id);
         return meta && onLoadImageContent ? (
@@ -5455,6 +5473,7 @@ export function ReviewCodeView({
       setMarkdownEditorRef,
       source,
       sourceKey,
+      stagedReview,
       supportsReviewCommentActions,
     ],
   );

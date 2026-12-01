@@ -19,9 +19,11 @@
     "reviewCommentsPrefix": "# Address these Review Comments",
     "reviewPrompt": "",
     "sidebarPosition": "left",
+    "stagedReviewPrompt": "",
     "taskAgents": {
       "ask": { "agent": "", "model": "" },
       "review": { "agent": "", "model": "" },
+      "stagedReview": { "agent": "", "model": "" },
       "walkthrough": { "agent": "", "model": "" }
     },
     "showOutdated": false,

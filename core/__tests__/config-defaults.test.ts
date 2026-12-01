@@ -219,6 +219,7 @@ test('electron config normalizes per-task agents', () => {
   expect(readElectronConfig({}).settings.taskAgents).toEqual({
     ask: { agent: '', model: '' },
     review: { agent: '', model: '' },
+    stagedReview: { agent: '', model: '' },
     walkthrough: { agent: '', model: '' },
   });
   expect(
@@ -234,6 +235,7 @@ test('electron config normalizes per-task agents', () => {
   ).toEqual({
     ask: { agent: '', model: '' },
     review: { agent: 'claude', model: 'claude-opus-4-8' },
+    stagedReview: { agent: '', model: '' },
     walkthrough: { agent: '', model: '' },
   });
 });

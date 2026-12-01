@@ -1,0 +1,298 @@
+/* ============================================================================
+   Staged review — a change split into ordered review stages.
+   Stage tints inside diffs live in the diff's shadow root
+   (core/app/components/staged-review/stage-decorations.ts); these styles cover
+   the header, sidebar, legend, and annotations rendered in the light DOM.
+   ============================================================================ */
+
+:root {
+  --staged-earlier-add: light-dark(#3d6b70, #2f5458);
+  --staged-earlier-del: light-dark(#764a72, #5c3a59);
+  --staged-later-add: light-dark(#93cfd4, #8fc3c8);
+  --staged-later-del: light-dark(#d9a9d4, #c99bc4);
+}
+
+.staged-review {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.staged-review-header {
+  border-bottom: 1px solid var(--file-border);
+  color: var(--text);
+  flex: none;
+  font: 13px/1.4 var(--font-sans);
+  padding: 12px 16px 10px;
+}
+
+.staged-review-header-top {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.staged-review-position {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.staged-review-kind {
+  background: var(--hover-wash);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11px;
+  padding: 1px 8px;
+}
+
+.staged-kind-unassigned .staged-review-kind {
+  background: var(--diff-deletion);
+  color: var(--text);
+}
+
+.staged-review-nav {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.staged-review-title {
+  font-size: 17px;
+  font-weight: 650;
+  margin: 6px 0 2px;
+}
+
+.staged-review-summary {
+  color: var(--muted);
+  margin: 0 0 6px;
+  max-width: 80ch;
+}
+
+.staged-review-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.staged-legend-item::before {
+  border-radius: 2px;
+  content: '';
+  display: inline-block;
+  height: 9px;
+  margin-right: 5px;
+  vertical-align: -1px;
+  width: 18px;
+}
+
+.staged-legend-earlier::before {
+  background: linear-gradient(90deg, var(--staged-earlier-del) 50%, var(--staged-earlier-add) 50%);
+}
+
+.staged-legend-current::before {
+  background: linear-gradient(90deg, var(--diff-deletion) 50%, var(--diff-addition) 50%);
+}
+
+.staged-legend-later::before {
+  background: linear-gradient(90deg, var(--staged-later-del) 50%, var(--staged-later-add) 50%);
+}
+
+.staged-review-diff {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* ---- Annotations inside diffs --------------------------------------------- */
+
+.staged-annotation {
+  color: var(--muted);
+  font: 12px/1.4 var(--font-sans);
+  padding: 3px 12px;
+}
+
+.staged-annotation-toggle {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-align: left;
+}
+
+.staged-annotation-toggle:disabled {
+  cursor: default;
+}
+
+.staged-annotation-toggle:not(:disabled):hover {
+  color: var(--text);
+}
+
+.staged-fold-chevron {
+  display: inline-block;
+  margin-right: 4px;
+  width: 10px;
+}
+
+.staged-fold-earlier {
+  border-left: 3px solid var(--staged-earlier-add);
+}
+
+.staged-fold-later {
+  border-left: 3px solid var(--staged-later-add);
+}
+
+.staged-fold-title {
+  opacity: 0.8;
+}
+
+.staged-fold-concern,
+.staged-annotation-note {
+  font-style: italic;
+}
+
+.staged-annotation-move {
+  border-left: 3px solid var(--diff-addition);
+}
+
+.staged-annotation-inner-diff {
+  background: var(--code-bg);
+  border-radius: 6px;
+  font: 12px/1.45 var(--font-mono);
+  margin: 4px 0 2px;
+  overflow-x: auto;
+  padding: 6px 8px;
+}
+
+.staged-inner-add {
+  color: light-dark(#1a7f37, #3fb950);
+}
+
+.staged-inner-del {
+  color: light-dark(#cf222e, #f85149);
+}
+
+.staged-inner-hunk {
+  color: var(--muted);
+}
+
+/* ---- Sidebar -------------------------------------------------------------- */
+
+.staged-sidebar {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.staged-sidebar-head {
+  border-bottom: 1px solid var(--sidebar-border);
+  color: var(--sidebar-text);
+  font: 12px/1.4 var(--font-sans);
+  padding: 8px 10px 10px;
+}
+
+.staged-sidebar-title {
+  display: block;
+  font-size: 13px;
+}
+
+.staged-sidebar-focus {
+  color: var(--muted);
+  margin: 4px 0 6px;
+}
+
+.staged-sidebar-meta {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.staged-sidebar-warning {
+  color: var(--text);
+  margin: 6px 0 0;
+}
+
+.staged-sidebar-stages {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+}
+
+.staged-sidebar-stage {
+  align-items: flex-start;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: var(--sidebar-text);
+  cursor: pointer;
+  display: flex;
+  font: 12px/1.35 var(--font-sans);
+  gap: 8px;
+  padding: 6px 8px;
+  text-align: left;
+  width: 100%;
+}
+
+.staged-sidebar-stage:hover {
+  background: var(--hover-wash);
+}
+
+.staged-sidebar-current {
+  background: var(--tree-selection-bg);
+}
+
+.staged-sidebar-earlier {
+  opacity: 0.7;
+}
+
+.staged-sidebar-number {
+  border: 1px solid var(--file-border);
+  border-radius: 999px;
+  flex: none;
+  font-size: 11px;
+  height: 18px;
+  line-height: 16px;
+  text-align: center;
+  width: 18px;
+}
+
+.staged-sidebar-earlier .staged-sidebar-number {
+  background: var(--staged-earlier-add);
+  border-color: transparent;
+  color: white;
+}
+
+.staged-sidebar-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.staged-sidebar-stage-title {
+  font-weight: 600;
+}
+
+.staged-sidebar-stage-meta {
+  color: var(--muted);
+}
+
+.staged-kind-unassigned .staged-sidebar-stage-title {
+  color: light-dark(#9a3412, #fdba74);
+}
+
+.staged-count-add {
+  color: light-dark(#1a7f37, #3fb950);
+}
+
+.staged-count-del {
+  color: light-dark(#cf222e, #f85149);
+}

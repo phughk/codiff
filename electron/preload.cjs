@@ -75,6 +75,8 @@ const codiff = {
   getUpdateStatus: () => ipcRenderer.invoke('codiff:getUpdateStatus'),
   getNarrativeWalkthrough: (source, options) =>
     ipcRenderer.invoke('codiff:getNarrativeWalkthrough', source, options),
+  getStagedReview: (source, options) =>
+    ipcRenderer.invoke('codiff:getStagedReview', source, options),
   installAgentSkill: () => ipcRenderer.invoke('codiff:installAgentSkill'),
   installTerminalHelper: () => ipcRenderer.invoke('codiff:installTerminalHelper'),
   increaseCodeFontSize: () => ipcRenderer.invoke('codiff:increaseCodeFontSize'),
@@ -187,6 +189,12 @@ const codiff = {
     const listener = (_event, change) => callback(change);
     ipcRenderer.on('codiff:repositoryChanged', listener);
     return () => ipcRenderer.removeListener('codiff:repositoryChanged', listener);
+  },
+  onStagedReviewProgress: (callback) => {
+    /** @param {Electron.IpcRendererEvent} _event @param {{phase: import('../core/staged-review-types.ts').StagedReviewProgressPhase}} progress */
+    const listener = (_event, progress) => callback(progress);
+    ipcRenderer.on('codiff:stagedReviewProgress', listener);
+    return () => ipcRenderer.removeListener('codiff:stagedReviewProgress', listener);
   },
   onWalkthroughProgress: (callback) => {
     /** @param {Electron.IpcRendererEvent} _event @param {import('../core/types.ts').WalkthroughProgressEvent} progress */

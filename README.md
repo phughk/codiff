@@ -191,9 +191,11 @@ from the branch label in the top bar, **View → Diff → Branch Local Changes**
     "piModel": "pi-default",
     "sidebarPosition": "left",
     "showWhitespace": false,
+    "stagedReviewPrompt": "",
     "taskAgents": {
       "ask": { "agent": "", "model": "" },
       "review": { "agent": "claude", "model": "claude-opus-4-8" },
+      "stagedReview": { "agent": "", "model": "" },
       "walkthrough": { "agent": "", "model": "" },
     },
     "theme": "system",
@@ -354,6 +356,40 @@ current session and therefore uses that session's active model.
 narrative walkthrough JSON to a temporary file, and opens Codiff on it with `--walkthrough-file`
 plus the current session id. Because the guidance lives in Codiff, the installed skill stays a thin
 shim while the walkthrough sees the original conversation context without a lossy summary handoff.
+
+## Staged Review
+
+Staged review splits a change into ordered stages, like splitting one large pull request into a
+stack of smaller ones, except the stages do not need to build and no code is invented. Open it with
+**Stages** in the top bar, **Show Staged Review** in the command bar, or from the command line:
+
+```bash
+codiff --staged-review https://github.com/owner/repo/pull/123
+codiff --staged-review            # local changes, or HEAD when clean
+```
+
+Before the agent runs, Codiff does the mechanical work itself:
+
+- **Change blocks**: every hunk is split into runs of consecutive changed lines. These blocks are the
+  units the agent assigns to stages.
+- **Renames**: a deleted file and an added file with at least half their lines in common become one
+  rename, so a moved file shows only the lines that changed.
+- **Moved code**: code removed in one place and added in another, possibly with small edits, becomes
+  one move unit. Repeated boilerplate that matches several places is never treated as a move.
+
+The agent reads every unit and the PR description from a temporary digest and assigns each unit to
+exactly one stage, ordered as refactors first, then the core change as one stage, then wiring.
+Codiff checks the result: anything the agent leaves out appears in a final **Unassigned** stage.
+
+Every stage shows the real diff with real line numbers, in unified style. Lines in the open stage
+keep the normal red and green. Lines from earlier stages are tinted dark, desaturated magenta
+(removed) and cyan (added); lines from later stages use the same colors, brighter. Runs from other
+stages fold into rows such as "12 lines reviewed in stage 2", which expand on click. Moved code
+carries a "Moved from" note that expands to show what changed between the two copies.
+
+Choose the agent and model with **Agent per Task → Staged Review** or `settings.taskAgents.stagedReview`,
+and add instructions with `settings.stagedReviewPrompt`. Plans are cached in `~/.codiff/staged-reviews`
+by the same diff hash as walkthroughs and expire after `settings.walkthroughCacheMaxAgeDays`.
 
 ## Development
 
