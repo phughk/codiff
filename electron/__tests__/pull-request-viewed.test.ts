@@ -85,6 +85,11 @@ process.stdin.on('end', () => {
   } else if (args.some(arg => arg.includes('/comments?'))) {
     response = [[]];
   } else if (args.includes('Accept: application/vnd.github.v3.diff')) {
+    if (process.env.CODIFF_PR_TEST_DIFF_TOO_LARGE) {
+      process.stderr.write('gh: Sorry, the diff exceeded the maximum number of lines (20000) (HTTP 406)\\n');
+      process.exitCode = 1;
+      return;
+    }
     process.stdout.write('');
     return;
   } else {
@@ -99,6 +104,7 @@ process.stdin.on('end', () => {
     callsPath,
     environment: createTemporaryEnvironment({
       CODIFF_GH_PATH: fakeGh,
+      CODIFF_PR_TEST_DIFF_TOO_LARGE: undefined,
       CODIFF_PR_TEST_METADATA: undefined,
       CODIFF_VIEWED_TEST_CALLS: callsPath,
       CODIFF_VIEWED_TEST_ERROR: undefined,
@@ -129,6 +135,16 @@ test('loads viewed progress across pages and attaches current file fingerprints'
     .split('\n')
     .map((line) => JSON.parse(line));
   expect(calls.some((call) => call.args.includes('cursor=next-page'))).toBe(true);
+});
+
+test('opens PRs whose combined diff GitHub refuses as too large', async () => {
+  await using directory = await createTemporaryDirectory('codiff-pr-large-');
+  const fixture = await createFixture(directory.path);
+  using _environment = fixture.environment;
+  using _tooLarge = createTemporaryEnvironment({ CODIFF_PR_TEST_DIFF_TOO_LARGE: '1' });
+  const state = await readPullRequestState(directory.path, source);
+  expect(state.files).toHaveLength(4);
+  expect(state.files[0]?.sections[0]?.patch).toContain('+new');
 });
 
 test('keeps signed PR attachment URLs separate from the serializable review source', async () => {

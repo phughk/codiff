@@ -612,13 +612,33 @@ const readGitHubImageFile = async (repoRoot, repository, ref, path) => {
   return bufferToImageRevision(path, buffer);
 };
 
-/** @param {string} repoRoot @param {PullRequestReference} pullRequest */
-const readPullRequestDiff = async (repoRoot, pullRequest) =>
-  ghApi(repoRoot, [
-    '-H',
-    'Accept: application/vnd.github.v3.diff',
-    `repos/${pullRequest.owner}/${pullRequest.repo}/pulls/${pullRequest.number}`,
-  ]);
+// GitHub refuses the whole-PR diff once it passes 20,000 diff lines, which
+// counts context and header lines, so PRs well under that in additions plus
+// deletions can still hit it.
+const DIFF_TOO_LARGE_PATTERN = /diff exceeded the maximum number of|HTTP 406/i;
+
+/**
+ * The pull request's unified diff from GitHub, or `null` when GitHub will not
+ * serve it because it is too large; callers then build patches another way.
+ *
+ * @param {string} repoRoot
+ * @param {PullRequestReference} pullRequest
+ * @returns {Promise<string | null>}
+ */
+const readPullRequestDiff = async (repoRoot, pullRequest) => {
+  try {
+    return await ghApi(repoRoot, [
+      '-H',
+      'Accept: application/vnd.github.v3.diff',
+      `repos/${pullRequest.owner}/${pullRequest.repo}/pulls/${pullRequest.number}`,
+    ]);
+  } catch (error) {
+    if (error instanceof Error && DIFF_TOO_LARGE_PATTERN.test(error.message)) {
+      return null;
+    }
+    throw error;
+  }
+};
 
 /** @param {unknown} side */
 const fromGitHubReviewSide = (side) => (side === 'LEFT' ? 'deletions' : 'additions');
@@ -1389,7 +1409,6 @@ const readPullRequestState = async (launchPath, source) => {
   ]);
   const descriptionImages = readPullRequestDescriptionImages(repoRoot, pullRequest, metadata);
   const remote = await selectPullRequestRemote(repoRoot, pullRequest, metadata.head?.sha);
-  const diffByPath = splitPullRequestDiff(diff);
   // Load every file's base and head contents up front from the local refs, so
   // each diff renders in its final collapsed layout immediately and never shifts
   // as expandable context becomes available. Files larger than the eager limit
@@ -1400,6 +1419,21 @@ const readPullRequestState = async (launchPath, source) => {
     metadata,
     remote,
   ).catch(() => null);
+  // When GitHub will not serve the whole diff, compute it from the fetched refs;
+  // without them each file falls back to the patch the files API returned.
+  const diffByPath = splitPullRequestDiff(
+    diff ??
+      (contentRefs
+        ? await gitOrEmpty(repoRoot, [
+            'diff',
+            '--patch',
+            '--no-ext-diff',
+            '--find-renames',
+            contentRefs.base,
+            contentRefs.head,
+          ])
+        : ''),
+  );
   const reviewFiles = [...apiFiles].map((file) => {
     const patch = diffByPath.get(file.filename) || createPatchFromPullRequestFile(file);
     return {
